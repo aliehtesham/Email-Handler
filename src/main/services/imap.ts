@@ -19,6 +19,53 @@ function imapOptions(address: string) {
   }
 }
 
+/**
+ * Raw socket/TLS errors mean nothing to a desktop user — translate the common
+ * ones, calling out VPNs/proxies since they are the usual cause of "mail won't
+ * open on this network".
+ */
+function friendlyImapError(e: unknown): Error {
+  const err = e as NodeJS.ErrnoException & { text?: string; responseText?: string }
+  const raw = err?.message ?? String(e)
+  const s = getSettings()
+  const where = `${s.imapHost}:${s.imapPort}`
+  switch (err?.code) {
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      return new Error(
+        `Could not resolve "${s.imapHost}". Check the IMAP host in Settings — note that some VPNs replace DNS and cannot resolve it.`
+      )
+    case 'CONNECT_TIMEOUT':
+    case 'ETIMEDOUT':
+      return new Error(
+        `Timed out connecting to ${where}. A VPN, proxy or firewall may be blocking IMAP traffic — try disconnecting it or use another network.`
+      )
+    case 'ECONNREFUSED':
+      return new Error(
+        `${where} refused the connection. Check the IMAP port in Settings (default 993).`
+      )
+    case 'EHOSTUNREACH':
+    case 'ENETUNREACH':
+      return new Error(
+        `${where} is unreachable from this network. If you are on a VPN, it may be routing traffic away from the mail server.`
+      )
+    case 'ECONNRESET':
+    case 'EPIPE':
+      return new Error(
+        `The connection to ${where} was cut off. A VPN that inspects TLS traffic commonly causes this.`
+      )
+  }
+  if (err?.text && /AUTHENTICATION|LOGIN/i.test(err.responseText ?? err.text)) {
+    return new Error('The mail server rejected the username/password for this account. Reset its password from the accounts list, then try again.')
+  }
+  if (/certificate|SSL|TLS|handshake|secure/i.test(raw)) {
+    return new Error(
+      `TLS/SSL error talking to ${where}. A VPN or proxy intercepting encrypted traffic is a common cause.`
+    )
+  }
+  return e instanceof Error ? e : new Error(raw)
+}
+
 interface AddrObj {
   name?: string
   address?: string
@@ -35,6 +82,8 @@ async function withImap<T>(address: string, fn: (client: ImapFlow) => Promise<T>
   try {
     await client.connect()
     return await fn(client)
+  } catch (e) {
+    throw friendlyImapError(e)
   } finally {
     try {
       await client.logout()

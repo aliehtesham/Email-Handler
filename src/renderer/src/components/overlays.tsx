@@ -27,10 +27,31 @@ export function Dialog({ open, onClose, title, icon, children, actions, wide }: 
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
+  // AnimatePresence replays the element it captured while open, so an exiting
+  // scrim never re-renders — and framer-motion occasionally never removes it at
+  // all, leaving an invisible fullscreen node that swallows every click.
+  // Disable pointer events on it directly as soon as the dialog closes.
+  useEffect(() => {
+    if (open) return
+    const root = document.getElementById('overlay-root')
+    if (!root) return
+    root.querySelectorAll<HTMLElement>('.scrim').forEach((el) => {
+      el.style.pointerEvents = 'none'
+    })
+    // once faded out, drop orphaned scrims from the accessibility tree too
+    const t = window.setTimeout(() => {
+      root.querySelectorAll<HTMLElement>('.scrim').forEach((el) => {
+        if (getComputedStyle(el).opacity === '0') el.style.visibility = 'hidden'
+      })
+    }, 700)
+    return () => window.clearTimeout(t)
+  }, [open])
+
   return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
+          key="dialog"
           className="scrim"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -89,6 +110,14 @@ export function Menu({ open, onClose, anchor, children }: MenuProps) {
       window.removeEventListener('keydown', onKey)
     }
   }, [open, onClose])
+
+  // same framer-motion orphan guard as Dialog: exiting menus must not stay clickable
+  useEffect(() => {
+    if (open) return
+    document.getElementById('overlay-root')
+      ?.querySelectorAll<HTMLElement>('.menu')
+      .forEach((el) => (el.style.pointerEvents = 'none'))
+  }, [open])
 
   if (!anchor) return null
   return createPortal(

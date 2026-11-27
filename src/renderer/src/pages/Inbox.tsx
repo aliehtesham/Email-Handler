@@ -222,7 +222,16 @@ function Reader({ mail }: { mail: MailSummary | null }) {
         {bodyQuery.isLoading ? (
           <div className="center-spin"><Spinner /></div>
         ) : bodyQuery.error ? (
-          <EmptyState icon={<IconAlert size={30} />} title="Could not load message" body={(bodyQuery.error as Error).message} />
+          <EmptyState
+            icon={<IconAlert size={30} />}
+            title="Could not load message"
+            body={(bodyQuery.error as Error).message}
+            action={
+              <Button variant="outlined" onClick={() => bodyQuery.refetch()}>
+                Retry
+              </Button>
+            }
+          />
         ) : html ? (
           <div className="mail-html" onClick={onBodyClick} dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
