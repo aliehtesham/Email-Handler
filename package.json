@@ -1,6 +1,6 @@
 {
   "name": "email-handler",
-  "version": "1.0.1",
+  "version": "1.4.10",
   "description": "Mailcow admin desktop — domain & mailbox management with pattern-based bulk creation and inbox reading",
   "main": "out/main/index.js",
   "author": "devorev",
